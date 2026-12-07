@@ -5,9 +5,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/club_avatar.dart';
 import '../../core/widgets/event_poster_banner.dart';
 import '../../core/widgets/info_chip.dart';
+import '../../core/widgets/role_switcher_sheet.dart';
 import '../../core/widgets/section_header.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../models/announcement_model.dart';
+import '../../models/governance_models.dart';
 import '../../state/app_scope.dart';
 
 /// 5. Home Dashboard — Personalized CSE ecosystem hub.
@@ -146,6 +148,12 @@ class HomeDashboardScreen extends StatelessWidget {
                       ),
                     ),
                     IconButton.filledTonal(
+                      tooltip: 'Switch Role',
+                      onPressed: () => showRoleSwitcherSheet(context),
+                      icon: const Icon(Icons.switch_account_rounded),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.filledTonal(
                       tooltip: 'Notifications',
                       onPressed: () {
                         Navigator.of(context)
@@ -158,6 +166,37 @@ class HomeDashboardScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+            ),
+
+            // Role-Based Governance Control Card (Super Admin / Club GS & AGS / Team Hub)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                child: _RoleActionBanner(
+                  account: appState.activeAccount,
+                  pendingApprovals: appState.pendingApprovalCount,
+                  pendingInvites:
+                      appState.pendingInvitationsForCurrentUser().length,
+                  managedClubName: appState.activeAccount.managedClubId != null
+                      ? appState
+                          .getClubById(appState.activeAccount.managedClubId!)
+                          ?.shortName
+                      : null,
+                  onPrimaryAction: () {
+                    if (appState.isSuperAdmin) {
+                      Navigator.of(context)
+                          .pushNamed(AppRoutes.superAdminDashboard);
+                    } else if (appState.activeAccount.managedClubId != null) {
+                      Navigator.of(context).pushNamed(
+                        AppRoutes.clubAdminDashboard,
+                        arguments: appState.activeAccount.managedClubId,
+                      );
+                    } else {
+                      Navigator.of(context).pushNamed(AppRoutes.teamFormation);
+                    }
+                  },
                 ),
               ),
             ),
@@ -274,6 +313,16 @@ class HomeDashboardScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _QuickActionTile(
+                            icon: Icons.groups_3_rounded,
+                            label: 'Teams',
+                            color: AppColors.accentPurple,
+                            onTap: () => Navigator.of(context)
+                                .pushNamed(AppRoutes.teamFormation),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _QuickActionTile(
                             icon: Icons.menu_book_rounded,
                             label: 'Resources',
                             color: AppColors.accentCyan,
@@ -289,15 +338,6 @@ class HomeDashboardScreen extends StatelessWidget {
                             color: AppColors.warning,
                             onTap: () => Navigator.of(context)
                                 .pushNamed(AppRoutes.achievements),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _QuickActionTile(
-                            icon: Icons.forum_rounded,
-                            label: 'Community',
-                            color: AppColors.accentPurple,
-                            onTap: () => appState.setTabIndex(3),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -805,6 +845,105 @@ class _QuickActionTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleActionBanner extends StatelessWidget {
+  const _RoleActionBanner({
+    required this.account,
+    required this.pendingApprovals,
+    required this.pendingInvites,
+    required this.managedClubName,
+    required this.onPrimaryAction,
+  });
+
+  final GovernanceAccount account;
+  final int pendingApprovals;
+  final int pendingInvites;
+  final String? managedClubName;
+  final VoidCallback onPrimaryAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isSuper = account.role.isSuperAdmin;
+    final isClubRole =
+        account.role.isClubAdmin || account.role == UserRole.clubExecutive;
+
+    final Color accent = isSuper
+        ? AppColors.accentPurple
+        : isClubRole
+            ? AppColors.accentCyan
+            : AppColors.electricBlue;
+
+    final String buttonLabel = isSuper
+        ? 'Super Admin ($pendingApprovals)'
+        : isClubRole
+            ? 'Manage ${managedClubName ?? 'Club'}'
+            : pendingInvites > 0
+                ? 'Teams ($pendingInvites Invite)'
+                : 'Team Hub';
+
+    return Card(
+      color: accent.withValues(alpha: 0.13),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                isSuper
+                    ? Icons.admin_panel_settings_rounded
+                    : isClubRole
+                        ? Icons.dashboard_customize_rounded
+                        : Icons.groups_3_rounded,
+                color: accent,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    account.role.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(color: accent),
+                  ),
+                  Text(
+                    isSuper
+                        ? 'Full access to all 7 clubs & central approvals'
+                        : isClubRole
+                            ? 'GS/AGS & Executive portal for ${managedClubName ?? 'your club'}'
+                            : 'Form Hackathon, ICPC, CTF & Robotics teams',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              onPressed: onPrimaryAction,
+              child: Text(buttonLabel, style: const TextStyle(fontSize: 12.5)),
+            ),
+          ],
         ),
       ),
     );

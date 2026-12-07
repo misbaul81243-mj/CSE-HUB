@@ -11,4 +11,7 @@ abstract final class AppRoutes {
   static const String resources = '/resources';
   static const String achievements = '/achievements';
   static const String settings = '/settings';
+  static const String superAdminDashboard = '/super-admin';
+  static const String clubAdminDashboard = '/club-admin';
+  static const String teamFormation = '/team-formation';
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_routes.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/role_switcher_sheet.dart';
 import '../../state/app_scope.dart';
 
 /// 3. Login Screen — Validated student sign-in plus instant demo access.
@@ -263,6 +264,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: _handleDemoSignIn,
                         icon: const Icon(Icons.bolt_rounded),
                         label: const Text('Quick Demo Student Access'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          showRoleSwitcherSheet(
+                            context,
+                            onRoleSelected: () {
+                              Navigator.of(context).pushNamedAndRemoveUntil(
+                                AppRoutes.mainShell,
+                                (_) => false,
+                              );
+                            },
+                          );
+                        },
+                        icon: const Icon(Icons.admin_panel_settings_rounded),
+                        label: const Text(
+                          'Sign In by Role (Super Admin / GS / AGS / Exec)',
+                        ),
                       ),
                     ),
                   ],

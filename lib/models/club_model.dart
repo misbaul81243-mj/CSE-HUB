@@ -83,4 +83,32 @@ class ClubModel {
   final List<ClubMember> members;
   final List<String> achievements;
   final String resourceCategory;
+
+  ClubModel copyWith({
+    int? memberCount,
+    List<String>? activities,
+    List<ClubAnnouncement>? announcements,
+    List<ClubMember>? members,
+    List<String>? achievements,
+  }) {
+    return ClubModel(
+      id: id,
+      name: name,
+      shortName: shortName,
+      tagline: tagline,
+      description: description,
+      icon: icon,
+      primaryColor: primaryColor,
+      secondaryColor: secondaryColor,
+      meetingSchedule: meetingSchedule,
+      roomLocation: roomLocation,
+      facultyAdvisor: facultyAdvisor,
+      memberCount: memberCount ?? this.memberCount,
+      activities: activities ?? this.activities,
+      announcements: announcements ?? this.announcements,
+      members: members ?? this.members,
+      achievements: achievements ?? this.achievements,
+      resourceCategory: resourceCategory,
+    );
+  }
 }

@@ -6,11 +6,14 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/registration_screen.dart';
 import '../screens/clubs/club_details_screen.dart';
 import '../screens/events/event_details_screen.dart';
+import '../screens/governance/club_admin_dashboard_screen.dart';
+import '../screens/governance/super_admin_dashboard_screen.dart';
 import '../screens/notifications/notifications_screen.dart';
 import '../screens/onboarding/onboarding_screen.dart';
 import '../screens/resources/resource_library_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/splash/splash_screen.dart';
+import '../screens/teams/team_formation_screen.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import 'app_routes.dart';
@@ -52,6 +55,11 @@ class _CseHubAppState extends State<CseHubApp> {
       AppRoutes.resources => const ResourceLibraryScreen(),
       AppRoutes.achievements => const AchievementsScreen(),
       AppRoutes.settings => const SettingsScreen(),
+      AppRoutes.superAdminDashboard => const SuperAdminDashboardScreen(),
+      AppRoutes.clubAdminDashboard => ClubAdminDashboardScreen(
+          clubId: (settings.arguments as String?) ?? 'club_programming',
+        ),
+      AppRoutes.teamFormation => const TeamFormationScreen(),
       _ => const MainShell(),
     };
 

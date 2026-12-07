@@ -29,6 +29,8 @@ class ClubDetailsScreen extends StatelessWidget {
     }
 
     final isJoined = appState.isClubJoined(club.id);
+    final isPending = appState.hasPendingClubApplication(club.id);
+    final canManage = appState.canManageClub(club.id);
     final upcomingEvents = appState.upcomingEventsForClub(club.id);
     final pastEvents = appState.pastEventsForClub(club.id);
     final clubResources = appState.resourcesForClub(club);
@@ -44,6 +46,19 @@ class ClubDetailsScreen extends StatelessWidget {
                 expandedHeight: 248,
                 pinned: true,
                 title: Text(club.name),
+                actions: [
+                  if (canManage)
+                    IconButton(
+                      tooltip: 'Manage Club (GS/AGS)',
+                      onPressed: () {
+                        Navigator.of(context).pushNamed(
+                          AppRoutes.clubAdminDashboard,
+                          arguments: club.id,
+                        );
+                      },
+                      icon: const Icon(Icons.admin_panel_settings_rounded),
+                    ),
+                ],
                 flexibleSpace: FlexibleSpaceBar(
                   background: Container(
                     decoration: BoxDecoration(
@@ -134,25 +149,27 @@ class ClubDetailsScreen extends StatelessWidget {
                                     ),
                                   ),
                                   onPressed: () {
-                                    final joinedNow = appState
-                                        .toggleClubMembership(club.id);
+                                    final msg = appState
+                                        .toggleClubMembershipOrApply(club.id);
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          joinedNow
-                                              ? 'Welcome to ${club.name}!'
-                                              : 'You left ${club.name}.',
-                                        ),
-                                      ),
+                                      SnackBar(content: Text(msg)),
                                     );
                                   },
                                   icon: Icon(
                                     isJoined
                                         ? Icons.check_rounded
-                                        : Icons.add_rounded,
+                                        : isPending
+                                            ? Icons.hourglass_top_rounded
+                                            : Icons.add_rounded,
                                     size: 18,
                                   ),
-                                  label: Text(isJoined ? 'Joined' : 'Join Club'),
+                                  label: Text(
+                                    isJoined
+                                        ? 'Joined'
+                                        : isPending
+                                            ? 'Pending'
+                                            : 'Apply',
+                                  ),
                                 ),
                               ],
                             ),
@@ -253,10 +270,80 @@ class _ClubOverviewTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appState = AppScope.of(context);
+    final leadership = appState.getLeadershipForClub(club.id);
+    final canManage = appState.canManageClub(club.id);
     final theme = Theme.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
+        // Club Governance Card (GS & AGS Leadership)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('Club Leadership', style: theme.textTheme.titleLarge),
+                    const Spacer(),
+                    StatusBadge(
+                      label: leadership.tenure,
+                      color: club.secondaryColor,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                InfoChip(
+                  icon: Icons.admin_panel_settings_rounded,
+                  label:
+                      'General Secretary (GS): ${leadership.gsName} (${leadership.gsStudentId})',
+                ),
+                const SizedBox(height: 6),
+                InfoChip(
+                  icon: Icons.manage_accounts_rounded,
+                  label:
+                      'Assistant GS (AGS): ${leadership.agsName} (${leadership.agsStudentId})',
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.teamFormation);
+                        },
+                        icon: const Icon(Icons.groups_3_rounded, size: 18),
+                        label: const Text('Team Formation'),
+                      ),
+                    ),
+                    if (canManage) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pushNamed(
+                              AppRoutes.clubAdminDashboard,
+                              arguments: club.id,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.dashboard_customize_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('Manage Club'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),

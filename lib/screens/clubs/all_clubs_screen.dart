@@ -125,6 +125,10 @@ class _AllClubsScreenState extends State<AllClubsScreen> {
                     itemBuilder: (context, index) {
                       final club = filteredClubs[index];
                       final isJoined = appState.isClubJoined(club.id);
+                      final isPending =
+                          appState.hasPendingClubApplication(club.id);
+                      final canManage = appState.canManageClub(club.id);
+                      final leadership = appState.getLeadershipForClub(club.id);
                       final upcomingCount =
                           appState.upcomingEventsForClub(club.id).length;
 
@@ -190,6 +194,11 @@ class _AllClubsScreenState extends State<AllClubsScreen> {
                                       icon: Icons.schedule_rounded,
                                       label: club.meetingSchedule,
                                     ),
+                                    InfoChip(
+                                      icon: Icons.verified_user_outlined,
+                                      label:
+                                          'GS: ${leadership.gsName} · AGS: ${leadership.agsName}',
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 14),
@@ -206,30 +215,50 @@ class _AllClubsScreenState extends State<AllClubsScreen> {
                                         child: const Text('View Club Hub'),
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
-                                    FilledButton.tonalIcon(
-                                      onPressed: () {
-                                        final joinedNow = appState
-                                            .toggleClubMembership(club.id);
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              joinedNow
-                                                  ? 'Joined ${club.name}!'
-                                                  : 'Left ${club.name}.',
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      icon: Icon(
-                                        isJoined
-                                            ? Icons.check_circle_rounded
-                                            : Icons.add_circle_outline_rounded,
-                                        size: 18,
+                                    const SizedBox(width: 8),
+                                    if (canManage) ...[
+                                      FilledButton.icon(
+                                        onPressed: () {
+                                          Navigator.of(context).pushNamed(
+                                            AppRoutes.clubAdminDashboard,
+                                            arguments: club.id,
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.admin_panel_settings_rounded,
+                                          size: 17,
+                                        ),
+                                        label: const Text('Manage'),
                                       ),
-                                      label: Text(isJoined ? 'Joined' : 'Join'),
-                                    ),
+                                    ] else
+                                      FilledButton.tonalIcon(
+                                        onPressed: () {
+                                          final msg = appState
+                                              .toggleClubMembershipOrApply(
+                                            club.id,
+                                          );
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(content: Text(msg)),
+                                          );
+                                        },
+                                        icon: Icon(
+                                          isJoined
+                                              ? Icons.check_circle_rounded
+                                              : isPending
+                                                  ? Icons.hourglass_top_rounded
+                                                  : Icons
+                                                      .add_circle_outline_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          isJoined
+                                              ? 'Joined'
+                                              : isPending
+                                                  ? 'Pending'
+                                                  : 'Apply',
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ],
