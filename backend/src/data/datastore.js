@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getPgPool, isDirectPostgresEnabled } from '../config/postgres.js';
 import { getSupabaseClient, isSupabaseEnabled } from '../config/supabase.js';
 import { createDefaultSeedData } from './defaultSeedData.js';
 
@@ -53,11 +54,32 @@ class CseHubDataStore {
   }
 
   getDatabaseMode() {
-    return isSupabaseEnabled() ? 'supabase_postgresql' : 'local_json_store';
+    if (isDirectPostgresEnabled()) return 'supabase_postgres_direct';
+    if (isSupabaseEnabled()) return 'supabase_rest_api';
+    return 'local_json_store';
   }
 
-  // Optional async mirror helper to Supabase when configured
+  // Optional async mirror helper to Supabase (Direct PostgreSQL OR Supabase SDK)
   async _mirrorToSupabase(table, row) {
+    if (isDirectPostgresEnabled()) {
+      try {
+        const pool = getPgPool();
+        const cols = Object.keys(row);
+        const vals = Object.values(row);
+        const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
+        const updates = cols
+          .filter((c) => c !== 'id')
+          .map((c) => `"${c}" = EXCLUDED."${c}"`)
+          .join(', ');
+        const sql = `INSERT INTO public."${table}" (${cols
+          .map((c) => `"${c}"`)
+          .join(', ')}) VALUES (${placeholders}) ON CONFLICT ("id") DO UPDATE SET ${updates}`;
+        await pool.query(sql, vals);
+        return;
+      } catch (err) {
+        console.warn(`[PostgreSQL Mirror] ${table}:`, err.message);
+      }
+    }
     if (!isSupabaseEnabled()) return;
     try {
       const sb = getSupabaseClient();

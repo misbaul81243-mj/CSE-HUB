@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_routes.dart';
+import '../../core/config/app_env.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/role_switcher_sheet.dart';
 import '../../state/app_scope.dart';
@@ -19,6 +20,7 @@ class _LoginScreenState extends State<LoginScreen> {
       TextEditingController(text: 'arafat.rahman@cse.univ.edu');
   final _passwordController = TextEditingController(text: 'csehub2026');
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -27,9 +29,28 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleSignIn() {
+  Future<void> _handleSignIn() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    AppScope.read(context).loginWithCredentials(email: _emailController.text);
+    setState(() => _isLoading = true);
+
+    final error = await AppScope.read(context).signInWithFirebase(
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).pushNamedAndRemoveUntil(
       AppRoutes.mainShell,
       (_) => false,
@@ -76,12 +97,16 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
+                final email = resetEmailController.text.trim();
                 Navigator.of(dialogContext).pop();
+                final err = await AppScope.read(context)
+                    .sendFirebasePasswordReset(email);
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Password reset instructions prepared for ${resetEmailController.text.trim()}.',
+                      err ?? 'Firebase password reset email sent to $email.',
                     ),
                   ),
                 );
@@ -252,9 +277,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: _handleSignIn,
-                        icon: const Icon(Icons.login_rounded),
-                        label: const Text('Sign In to CSE HUB'),
+                        onPressed: _isLoading ? null : _handleSignIn,
+                        icon: _isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.login_rounded),
+                        label: Text(
+                          _isLoading
+                              ? 'Signing in with Firebase...'
+                              : 'Sign In to CSE HUB',
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -312,7 +350,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Demo credentials are pre-filled so you can explore every CSE HUB screen right away.',
+                        'Firebase Auth connected (${AppEnv.firebaseProjectId}). Create an account or use Quick Demo / Role Switcher anytime.',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),

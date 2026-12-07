@@ -23,6 +23,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   String _selectedSession = '2023–2024';
   final Set<String> _selectedClubs = {'club_programming', 'club_ai'};
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   static const List<String> _batches = [
     'Batch 20',
@@ -50,21 +51,33 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.dispose();
   }
 
-  void _submitRegistration() {
+  Future<void> _submitRegistration() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _isSubmitting = true);
 
-    AppScope.read(context).registerStudent(
+    final error = await AppScope.read(context).registerWithFirebase(
       fullName: _nameController.text,
       studentId: _studentIdController.text,
       email: _emailController.text,
+      password: _passwordController.text,
       batch: _selectedBatch,
-      session: _selectedSession,
+      sessionTerm: _selectedSession,
       interestedClubIds: _selectedClubs.toList(),
     );
 
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('CSE HUB account created! Welcome aboard.'),
+        content: Text('Firebase Auth account created! Welcome to CSE HUB.'),
       ),
     );
 
@@ -320,9 +333,22 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _submitRegistration,
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Complete Registration'),
+                    onPressed: _isSubmitting ? null : _submitRegistration,
+                    icon: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.person_add_alt_1_rounded),
+                    label: Text(
+                      _isSubmitting
+                          ? 'Creating Firebase Account...'
+                          : 'Complete Registration',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),

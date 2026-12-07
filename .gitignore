@@ -34,8 +34,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
-# Firebase config (keep out of public Git)
-google-services.json
+# Firebase config & environment secrets (keep out of public Git)
+.env
+**/google-services.json
 
 # Symbolication related
 app.*.symbols

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/api/cse_hub_api_client.dart';
+import '../data/api/firebase_auth_service.dart';
 import '../data/repositories/cse_hub_repository.dart';
 import '../data/repositories/local_cse_hub_repository.dart';
 import '../models/achievement_model.dart';
@@ -78,6 +80,11 @@ class AppState extends ChangeNotifier {
   late List<DynamicTeam> _dynamicTeams;
   late List<TeamInvitation> _teamInvitations;
   late GovernanceAccount _activeAccount;
+  final FirebaseAuthService _firebaseAuth = const FirebaseAuthService();
+  final CseHubApiClient _apiClient = CseHubApiClient();
+  FirebaseAuthSession? _firebaseSession;
+  BackendHealthInfo? _backendHealth;
+  bool _backendSyncEnabled = true;
 
   bool _isLoggedIn = false;
   bool _isDarkMode = true;
@@ -131,6 +138,12 @@ class AppState extends ChangeNotifier {
       List.unmodifiable(_teamInvitations);
 
   bool get isLoggedIn => _isLoggedIn;
+  bool get isFirebaseAuthenticated => _firebaseSession != null;
+  FirebaseAuthSession? get firebaseSession => _firebaseSession;
+  CseHubApiClient get apiClient => _apiClient;
+  BackendHealthInfo? get backendHealth => _backendHealth;
+  bool get isBackendOnline => _backendHealth?.isOnline ?? false;
+  bool get backendSyncEnabled => _backendSyncEnabled;
   bool get isDarkMode => _isDarkMode;
   ThemeMode get themeMode => _isDarkMode ? ThemeMode.dark : ThemeMode.light;
   int get selectedTabIndex => _selectedTabIndex;
@@ -284,6 +297,53 @@ class AppState extends ChangeNotifier {
   // AUTH & ROLE SWITCHING
   // ===========================================================================
 
+  /// Checks connectivity with the Express backend and authenticates the active
+  /// session so all subsequent mutations sync live to Express + Supabase.
+  Future<BackendHealthInfo> connectToBackend({String? customBaseUrl}) async {
+    if (customBaseUrl != null && customBaseUrl.trim().isNotEmpty) {
+      _apiClient.setBaseUrl(customBaseUrl);
+    }
+    final info = await _apiClient.checkHealth();
+    _backendHealth = info;
+    if (info.isOnline) {
+      await _authenticateBackendForActiveRole();
+    }
+    notifyListeners();
+    return info;
+  }
+
+  void setBackendSyncEnabled(bool enabled) {
+    _backendSyncEnabled = enabled;
+    notifyListeners();
+  }
+
+  Future<void> _authenticateBackendForActiveRole() async {
+    if (!_backendSyncEnabled) return;
+    try {
+      if (_firebaseSession != null) {
+        await _apiClient.syncFirebaseToken(_firebaseSession!.idToken);
+      } else {
+        await _apiClient.loginByAccountId(_activeAccount.id);
+      }
+    } catch (_) {
+      // Backend may be offline during local-only testing
+    }
+  }
+
+  void _syncBackend(Future<dynamic> Function() action) {
+    if (!_backendSyncEnabled || !isBackendOnline) return;
+    Future<void>(() async {
+      try {
+        if (_apiClient.bearerToken == null) {
+          await _authenticateBackendForActiveRole();
+        }
+        await action();
+      } catch (_) {
+        // Keep UI responsive even if local network drops momentarily
+      }
+    });
+  }
+
   void switchActiveAccount(String accountId) {
     final found = _governanceAccounts.firstWhere(
       (a) => a.id == accountId,
@@ -292,6 +352,9 @@ class AppState extends ChangeNotifier {
     _activeAccount = found;
     _syncStudentProfileFromAccount(found);
     _isLoggedIn = true;
+    if (isBackendOnline) {
+      _authenticateBackendForActiveRole();
+    }
     notifyListeners();
   }
 
@@ -420,9 +483,95 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    _firebaseSession = null;
+    _apiClient.setBearerToken(null);
     _isLoggedIn = false;
     _selectedTabIndex = 0;
     notifyListeners();
+  }
+
+  /// Authenticates with real Firebase Authentication (`cse-hub-4509e`) and
+  /// attaches the verified Firebase ID Token to the Express backend API client.
+  Future<String?> signInWithFirebase({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final session = await _firebaseAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      _firebaseSession = session;
+      _apiClient.setBearerToken(session.idToken);
+
+      // Sync role profile with Express + Supabase backend if server is reachable
+      try {
+        await _apiClient.syncFirebaseToken(session.idToken);
+      } catch (_) {
+        // Offline/local backend is optional — Firebase sign-in already succeeded
+      }
+
+      loginWithCredentials(email: session.email);
+      return null;
+    } on FirebaseAuthException catch (err) {
+      return err.message;
+    } catch (err) {
+      return 'Sign-in failed: $err';
+    }
+  }
+
+  /// Registers a real account in Firebase Authentication (`cse-hub-4509e`),
+  /// attaches the Firebase ID Token, and creates the student's CSE HUB profile.
+  Future<String?> registerWithFirebase({
+    required String fullName,
+    required String studentId,
+    required String email,
+    required String password,
+    required String batch,
+    required String sessionTerm,
+    required List<String> interestedClubIds,
+  }) async {
+    try {
+      final session = await _firebaseAuth.registerWithEmailAndPassword(
+        email: email,
+        password: password,
+        displayName: fullName,
+      );
+      _firebaseSession = session;
+      _apiClient.setBearerToken(session.idToken);
+
+      try {
+        await _apiClient.syncFirebaseToken(session.idToken);
+      } catch (_) {
+        // Backend sync is non-blocking when backend server isn't running yet
+      }
+
+      registerStudent(
+        fullName: fullName,
+        studentId: studentId,
+        email: email,
+        batch: batch,
+        session: sessionTerm,
+        interestedClubIds: interestedClubIds,
+      );
+      return null;
+    } on FirebaseAuthException catch (err) {
+      return err.message;
+    } catch (err) {
+      return 'Registration failed: $err';
+    }
+  }
+
+  /// Sends a real Firebase password reset email via Identity Toolkit.
+  Future<String?> sendFirebasePasswordReset(String email) async {
+    try {
+      await _firebaseAuth.sendPasswordResetEmail(email);
+      return null;
+    } on FirebaseAuthException catch (err) {
+      return err.message;
+    } catch (err) {
+      return 'Reset failed: $err';
+    }
   }
 
   // ===========================================================================
@@ -469,6 +618,15 @@ class AppState extends ChangeNotifier {
       clubId: 'department',
       clubName: 'Dept. of CSE',
       newValue: notice.title,
+    );
+    _syncBackend(
+      () => _apiClient.publishDepartmentAnnouncement(
+        title: notice.title,
+        summary: notice.summary,
+        details: notice.details,
+        category: notice.category,
+        isUrgent: notice.isUrgent,
+      ),
     );
     notifyListeners();
     return null;
@@ -519,6 +677,13 @@ class AppState extends ChangeNotifier {
       previousValue: current.status.label,
       newValue: decision.label,
       reason: comment.trim().isEmpty ? null : comment.trim(),
+    );
+    _syncBackend(
+      () => _apiClient.reviewCentralApproval(
+        requestId: requestId,
+        decision: decision.name,
+        comment: comment.trim(),
+      ),
     );
     notifyListeners();
     return null;
@@ -579,6 +744,16 @@ class AppState extends ChangeNotifier {
       previousValue: isGS ? current.gsName : current.agsName,
       newValue: '${newLeaderName.trim()} (${newLeaderStudentId.trim()})',
       reason: reason.trim().isEmpty ? 'Annual committee handover' : reason.trim(),
+    );
+    _syncBackend(
+      () => _apiClient.handoverClubLeader(
+        clubId: clubId,
+        roleType: isGS ? 'GS' : 'AGS',
+        newLeaderName: newLeaderName.trim(),
+        newLeaderStudentId: newLeaderStudentId.trim(),
+        tenure: tenure.trim(),
+        reason: reason.trim(),
+      ),
     );
     notifyListeners();
     return null;
@@ -670,6 +845,14 @@ class AppState extends ChangeNotifier {
       clubName: club.name,
       newValue: notice.title,
     );
+    _syncBackend(
+      () => _apiClient.publishClubNotice(
+        clubId: club.id,
+        title: notice.title,
+        message: notice.message,
+        isPinned: notice.isPinned,
+      ),
+    );
     notifyListeners();
     return null;
   }
@@ -728,6 +911,14 @@ class AppState extends ChangeNotifier {
       clubId: club.id,
       clubName: club.name,
       newValue: '${req.category}: ${req.title}',
+    );
+    _syncBackend(
+      () => _apiClient.submitCentralProposal(
+        clubId: club.id,
+        category: req.category,
+        title: req.title,
+        summary: req.summary,
+      ),
     );
     notifyListeners();
     return null;
@@ -994,6 +1185,21 @@ class AppState extends ChangeNotifier {
       clubName: club.name,
       newValue: event.title,
     );
+    _syncBackend(
+      () => _apiClient.createClubEvent(
+        clubId: club.id,
+        title: event.title,
+        category: event.category,
+        description: event.description,
+        date: event.date,
+        time: event.time,
+        venue: event.venue,
+        deadline: event.registrationDeadline,
+        limit: event.participantLimit,
+        isWorkshop: event.isWorkshop,
+        highlights: event.highlights,
+      ),
+    );
     notifyListeners();
     return null;
   }
@@ -1117,6 +1323,15 @@ class AppState extends ChangeNotifier {
         icon: Icons.groups_3_rounded,
         color: const Color(0xFF7C3AED),
         targetClubId: comp.clubId,
+      ),
+    );
+    _syncBackend(
+      () => _apiClient.createDynamicTeam(
+        competitionId: comp.id,
+        teamName: team.teamName,
+        leaderRoleTag: leaderRoleTag,
+        isOpenForRequests: openForRequests,
+        lookingForRoles: lookingForRoles,
       ),
     );
     notifyListeners();
@@ -1505,6 +1720,9 @@ class AppState extends ChangeNotifier {
       ),
     );
 
+    _syncBackend(
+      () => _apiClient.registerForEvent(event.id, teamOrNote: teamOrNote),
+    );
     notifyListeners();
     return true;
   }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_routes.dart';
+import '../../core/config/app_env.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/role_switcher_sheet.dart';
 import '../../core/widgets/status_badge.dart';
@@ -292,8 +293,6 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
   final TextEditingController _urlCtrl = TextEditingController(
     text: CseHubApiClient.defaultAndroidEmulatorUrl,
   );
-  final CseHubApiClient _client = CseHubApiClient();
-  BackendHealthInfo? _health;
   bool _checking = false;
 
   @override
@@ -304,13 +303,11 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
 
   Future<void> _testConnection() async {
     setState(() => _checking = true);
-    _client.setBaseUrl(_urlCtrl.text);
-    final info = await _client.checkHealth();
+    final info = await AppScope.read(context).connectToBackend(
+      customBaseUrl: _urlCtrl.text,
+    );
     if (!mounted) return;
-    setState(() {
-      _health = info;
-      _checking = false;
-    });
+    setState(() => _checking = false);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(info.message)),
     );
@@ -318,8 +315,10 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
 
   @override
   Widget build(BuildContext context) {
+    final appState = AppScope.of(context);
+    final health = appState.backendHealth;
     final theme = Theme.of(context);
-    final isOnline = _health?.isOnline ?? false;
+    final isOnline = appState.isBackendOnline;
 
     return Card(
       child: Padding(
@@ -330,9 +329,7 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
             Row(
               children: [
                 Icon(
-                  isOnline
-                      ? Icons.cloud_done_rounded
-                      : Icons.dns_outlined,
+                  isOnline ? Icons.cloud_done_rounded : Icons.dns_outlined,
                   color: isOnline ? AppColors.success : AppColors.accentCyan,
                 ),
                 const SizedBox(width: 10),
@@ -343,10 +340,29 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
                   ),
                 ),
                 StatusBadge(
-                  label: _health == null
+                  label: health == null
                       ? 'Ready'
-                      : (isOnline ? 'Online' : 'Offline Demo'),
+                      : (isOnline ? 'Live Sync ON' : 'Offline Demo'),
                   color: isOnline ? AppColors.success : AppColors.warning,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                const StatusBadge(
+                  label: 'Firebase: ${AppEnv.firebaseProjectId}',
+                  color: AppColors.accentPurple,
+                ),
+                StatusBadge(
+                  label: appState.isFirebaseAuthenticated
+                      ? 'Firebase Auth Active'
+                      : 'Demo Role Session',
+                  color: appState.isFirebaseAuthenticated
+                      ? AppColors.success
+                      : AppColors.accentCyan,
                 ),
               ],
             ),
@@ -359,18 +375,18 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
                 prefixIcon: Icon(Icons.link_rounded),
               ),
             ),
-            if (_health != null) ...[
+            if (health != null) ...[
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
                 children: [
                   StatusBadge(
-                    label: 'DB: ${_health!.databaseMode}',
+                    label: 'DB: ${health.databaseMode}',
                     color: AppColors.electricBlue,
                   ),
                   StatusBadge(
-                    label: 'Auth: ${_health!.authMode}',
+                    label: 'Auth: ${health.authMode}',
                     color: AppColors.accentPurple,
                   ),
                 ],
@@ -386,14 +402,16 @@ class _BackendConnectionCardState extends State<_BackendConnectionCard> {
                 ),
                 label: Text(
                   _checking
-                      ? 'Checking Backend...'
-                      : 'Test Live Backend Connection',
+                      ? 'Connecting to Express Backend...'
+                      : (isOnline
+                          ? 'Connected — Re-Sync Backend'
+                          : 'Connect & Enable Live Backend Sync'),
                 ),
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Run "npm start" inside d:/project1/backend to test live API calls.',
+              'Start "npm start" in d:/project1/backend, then tap Connect. All notices, approvals, handovers, events & teams will sync live!',
               style: theme.textTheme.bodySmall,
             ),
           ],
